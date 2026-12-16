@@ -1,0 +1,19 @@
+# Sistem operasi
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*~
+
+# Log dan berkas sementara
+*.log
+*.tmp
+.cache/
+
+# Node (bila memakai server lokal berbasis Node)
+node_modules/
+package-lock.json

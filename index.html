@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diesel Common Rail Simulator — Simulator Sistem Common Rail Diesel</title>
+<meta name="description" content="Simulator 3D interaktif sistem common rail mesin diesel 6 silinder segaris: tangki, filter, pompa tekanan tinggi, rail, dan injektor solenoid.">
+<style>
+  :root{
+    --bg:#0b1116; --panel:rgba(13,22,29,.88); --panel2:rgba(18,30,39,.92);
+    --text:#e8f1f5; --muted:#9db4c0; --accent:#2dd4bf; --accent2:#f59e0b;
+    --border:rgba(120,180,200,.22);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+  #scene{position:fixed;inset:0}
+  canvas{display:block}
+  .hud{position:fixed;z-index:10}
+  #title{top:14px;left:16px;pointer-events:none;max-width:min(520px,80vw)}
+  #title h1{margin:0;font-size:clamp(18px,3.2vw,28px);letter-spacing:.04em}
+  #title h1 span{color:var(--accent)}
+  #title p{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.45}
+  #panel{left:16px;bottom:16px;width:min(360px,calc(100vw - 32px));
+    background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px 16px;
+    backdrop-filter:blur(8px)}
+  #stepKicker{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 4px}
+  #stepTitle{margin:0 0 6px;font-size:18px}
+  #stepText{margin:0;color:var(--muted);font-size:13.5px;line-height:1.55;min-height:63px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  button{background:var(--panel2);color:var(--text);border:1px solid var(--border);
+    border-radius:9px;padding:8px 13px;font-size:13px;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:#04211c;border-color:var(--accent);font-weight:600}
+  button.on{border-color:var(--accent);color:var(--accent)}
+  #controls{right:16px;bottom:16px;width:min(300px,calc(100vw - 32px));
+    background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px 16px;
+    backdrop-filter:blur(8px)}
+  #controls label{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:4px}
+  #controls label b{color:var(--text);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--accent);margin:2px 0 12px}
+  #gaugeWrap{margin-top:2px}
+  #gaugeBar{height:12px;border-radius:6px;background:#16242e;overflow:hidden;border:1px solid var(--border)}
+  #gaugeFill{height:100%;width:20%;border-radius:6px;
+    background:linear-gradient(90deg,#2dd4bf,#f59e0b,#ef4444);transition:width .15s linear}
+  #gaugeScale{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:3px}
+  #cyls{display:flex;gap:6px;margin-top:12px}
+  .cyl{flex:1;text-align:center;font-size:11px;padding:5px 0;border-radius:7px;
+    background:#16242e;color:var(--muted);border:1px solid var(--border);transition:all .08s}
+  .cyl.fire{background:var(--accent2);color:#231300;border-color:var(--accent2);font-weight:700}
+  .label3d{position:fixed;z-index:5;transform:translate(-50%,-130%);pointer-events:none;
+    font-size:11px;font-weight:600;letter-spacing:.02em;color:#dff6f1;white-space:nowrap;
+    background:rgba(8,18,24,.72);border:1px solid rgba(45,212,191,.45);
+    padding:2px 8px;border-radius:999px}
+  .label3d::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:10px;
+    background:rgba(45,212,191,.6)}
+  #hint{top:14px;right:16px;color:var(--muted);font-size:12px;text-align:right;pointer-events:none}
+  #disclaimer{position:fixed;z-index:10;left:50%;transform:translateX(-50%);bottom:16px;
+    color:rgba(157,180,192,.75);font-size:11px;pointer-events:none;white-space:nowrap}
+  @media (max-width:900px){
+    #disclaimer{display:none}
+    #hint{display:none}
+    #controls{bottom:auto;top:122px;right:12px;width:205px;padding:10px 12px}
+    #stepText{min-height:0}
+  }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+
+<div class="hud" id="title">
+  <h1>DIESEL <span>COMMON RAIL</span> SIMULATOR</h1>
+  <p>Mesin diesel 6 silinder segaris &middot; aliran bahan bakar tangki &rarr; filter &rarr;
+     pompa tekanan tinggi &rarr; rail &rarr; injektor solenoid</p>
+</div>
+<div class="hud" id="hint">Seret untuk memutar kamera<br>Roda tetikus / cubit untuk zoom</div>
+
+<div class="hud" id="panel">
+  <p id="stepKicker">Tur langkah 1 dari 8</p>
+  <h2 id="stepTitle">Gambaran umum</h2>
+  <p id="stepText"></p>
+  <div class="row">
+    <button id="btnPrev">&larr; Sebelumnya</button>
+    <button id="btnNext" class="primary">Berikutnya &rarr;</button>
+    <button id="btnSpeak" title="Bacakan langkah ini dengan suara perangkat">&#128266; Dengarkan</button>
+  </div>
+</div>
+
+<div class="hud" id="controls">
+  <label>Putaran mesin <b><span id="rpmVal">900</span> rpm</b></label>
+  <input type="range" id="rpm" min="600" max="2400" step="10" value="900">
+  <div id="gaugeWrap">
+    <label>Tekanan rail (ilustrasi) <b><span id="barVal">0</span> bar</b></label>
+    <div id="gaugeBar"><div id="gaugeFill"></div></div>
+    <div id="gaugeScale"><span>0</span><span>800</span><span>1.600 bar</span></div>
+  </div>
+  <div id="cyls">
+    <div class="cyl" id="cyl0">S1</div><div class="cyl" id="cyl1">S2</div>
+    <div class="cyl" id="cyl2">S3</div><div class="cyl" id="cyl3">S4</div>
+    <div class="cyl" id="cyl4">S5</div><div class="cyl" id="cyl5">S6</div>
+  </div>
+  <div class="row">
+    <button id="btnPlay" class="on">&#10073;&#10073; Jeda</button>
+    <button id="btnLabels" class="on">Label</button>
+    <button id="btnSpin">Putar otomatis</button>
+  </div>
+</div>
+
+<div id="disclaimer">Ilustrasi edukasi — bentuk dan angka disederhanakan, bukan gambar teknik atau spesifikasi resmi pabrikan mana pun.</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+/* ============================================================
+   Diesel Common Rail Simulator
+   Model 3D orisinal mesin diesel 6 silinder segaris, dibangun
+   dari pengamatan bentuk umum mesin diesel truk. Tanpa logo
+   dan tanpa nama merek. Semua angka bersifat ilustrasi.
+   ============================================================ */
+
+var container = document.getElementById("scene");
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1116);
+scene.fog = new THREE.Fog(0x0b1116, 26, 60);
+
+var camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 0.1, 200);
+var renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+/* ---------- cahaya ---------- */
+scene.add(new THREE.AmbientLight(0xbfd4de, 0.55));
+var key = new THREE.DirectionalLight(0xffffff, 1.05);
+key.position.set(8, 14, 9);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -12; key.shadow.camera.right = 12;
+key.shadow.camera.top = 12;  key.shadow.camera.bottom = -12;
+scene.add(key);
+var rim = new THREE.DirectionalLight(0x2dd4bf, 0.18);
+rim.position.set(-10, 6, -8);
+scene.add(rim);
+var fill = new THREE.PointLight(0xf59e0b, 0.35, 40);
+fill.position.set(-7, 4, 8);
+scene.add(fill);
+
+/* ---------- material ---------- */
+function mat(color, rough, metal, extra){
+  var m = new THREE.MeshStandardMaterial({color:color, roughness:rough, metalness:metal});
+  if(extra) for(var k in extra) m[k] = extra[k];
+  return m;
+}
+var M = {
+  silver : mat(0xc9d2d8, 0.35, 0.85),
+  silverD: mat(0x8d99a3, 0.45, 0.8),
+  black  : mat(0x171c20, 0.6, 0.4),
+  rubber : mat(0x101315, 0.9, 0.05),
+  block  : mat(0x232b31, 0.55, 0.5, {transparent:true, opacity:0.38}),
+  darkMetal: mat(0x39434b, 0.4, 0.8),
+  copper : mat(0xb87333, 0.35, 0.9),
+  white  : mat(0xeef2f4, 0.5, 0.15),
+  amber  : mat(0xd97706, 0.25, 0.1, {transparent:true, opacity:0.55}),
+  fuel   : mat(0xf59e0b, 0.3, 0.1, {emissive:0x7c4a03}),
+  railGlow: mat(0xd7e3ea, 0.25, 0.9, {emissive:0x0b3b36}),
+  spray  : new THREE.MeshBasicMaterial({color:0xffc46b, transparent:true, opacity:0,
+             blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide}),
+  pipeFuel: mat(0x9fb4c0, 0.3, 0.9),
+  ecu    : mat(0x1d2b33, 0.5, 0.5)
+};
+
+/* ---------- pembantu bentuk ---------- */
+function box(w,h,d,material,x,y,z,parent){
+  var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), material);
+  m.position.set(x,y,z); m.castShadow = true; m.receiveShadow = true;
+  (parent||scene).add(m); return m;
+}
+function cyl(rTop,rBot,h,material,x,y,z,parent,seg){
+  var m = new THREE.Mesh(new THREE.CylinderGeometry(rTop,rBot,h,seg||28), material);
+  m.position.set(x,y,z); m.castShadow = true; m.receiveShadow = true;
+  (parent||scene).add(m); return m;
+}
+function tube(points, radius, material, parent){
+  var curve = new THREE.CatmullRomCurve3(points.map(function(p){
+    return new THREE.Vector3(p[0],p[1],p[2]);
+  }));
+  var m = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, radius, 12, false), material);
+  m.castShadow = true;
+  (parent||scene).add(m);
+  return {mesh:m, curve:curve};
+}
+function pipeBetween(a, b, radius, material, parent){
+  var va = new THREE.Vector3(a[0],a[1],a[2]), vb = new THREE.Vector3(b[0],b[1],b[2]);
+  var len = va.distanceTo(vb);
+  var m = new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,len,14), material);
+  m.position.copy(va).add(vb).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),
+    vb.clone().sub(va).normalize());
+  m.castShadow = true;
+  (parent||scene).add(m); return m;
+}
+
+/* ---------- lantai / platform ---------- */
+var ground = new THREE.Mesh(new THREE.CircleGeometry(16, 56),
+  mat(0x101a21, 0.9, 0.1));
+ground.rotation.x = -Math.PI/2; ground.position.y = -0.02;
+ground.receiveShadow = true;
+scene.add(ground);
+var ring = new THREE.Mesh(new THREE.RingGeometry(7.6, 7.78, 72),
+  new THREE.MeshBasicMaterial({color:0x2dd4bf, transparent:true, opacity:0.5, side:THREE.DoubleSide}));
+ring.rotation.x = -Math.PI/2; ring.position.y = 0.01;
+scene.add(ring);
+var grid = new THREE.GridHelper(30, 30, 0x1c2f3a, 0x14222b);
+grid.position.y = 0.005;
+scene.add(grid);
+
+/* ============================================================
+   MESIN — sumbu X = panjang (depan di -X, flywheel di +X),
+   sisi bahan bakar/intake menghadap +Z, sisi turbo -Z.
+   Proporsi mengikuti rasio umum P:L:T sekitar 1,31:0,85:1,00.
+   ============================================================ */
+var engine = new THREE.Group();
+scene.add(engine);
+
+var CYL_X = [-2.5,-1.5,-0.5,0.5,1.5,2.5];   // posisi 6 silinder
+var FIRE_ORDER = [0,4,2,5,1,3];             // urutan semprot 1-5-3-6-2-4
+
+/* bak oli + blok (semi transparan agar piston terlihat) */
+box(6.1,0.55,2.1, M.black, 0,0.62,0, engine);
+box(2.6,0.45,1.7, M.black, 0.7,0.22,0, engine);            // sump
+var blockMesh = box(6.3,1.7,2.3, M.block, 0,1.75,0, engine);
+box(6.3,0.16,2.34, M.darkMetal, 0,2.66,0, engine);         // permukaan blok
+/* dudukan mesin */
+[-2.2,2.2].forEach(function(x){
+  box(0.5,0.5,0.7, M.darkMetal, x,0.45, 1.35, engine);
+  box(0.5,0.5,0.7, M.darkMetal, x,0.45,-1.35, engine);
+});
+
+/* kepala silinder + penutup katup perak memanjang */
+box(6.3,0.72,2.15, M.silverD, 0,3.1,0, engine);
+var cover = box(6.15,0.5,1.72, M.silver, 0,3.72,0, engine);
+var coverTop = cyl(0.86,0.86,6.15, M.silver, 0,3.95,0, engine, 28);
+coverTop.rotation.z = Math.PI/2; coverTop.scale.set(0.35,1,1);
+CYL_X.forEach(function(x){                                  // tonjolan kecil di penutup
+  cyl(0.13,0.16,0.16, M.silverD, x,4.12,0, engine, 16);
+});
+cyl(0.17,0.17,0.22, M.black, -2.85,4.1,0.45, engine, 18);  // tutup pengisian oli
+
+/* liner silinder */
+CYL_X.forEach(function(x){
+  var liner = cyl(0.42,0.42,1.65, mat(0x5b6a73,0.35,0.85,{transparent:true,opacity:0.35}),
+    x,1.85,0, engine, 24);
+  liner.material.side = THREE.DoubleSide;
+});
+
+/* piston + stang piston + poros engkol */
+var pistons = [], rods = [];
+CYL_X.forEach(function(x){
+  var p = cyl(0.38,0.38,0.42, M.silver, x,2.2,0, engine, 24);
+  cyl(0.39,0.39,0.07, M.darkMetal, 0,0.14,0, p, 24);       // ring piston
+  pistons.push(p);
+  var rod = box(0.13,1.15,0.2, M.silverD, x,1.55,0, engine);
+  rods.push(rod);
+});
+var crank = new THREE.Group();
+crank.position.set(0,1.12,0);
+engine.add(crank);
+var crankShaft = cyl(0.17,0.17,6.9, M.darkMetal, 0,0,0, crank, 20);
+crankShaft.rotation.z = Math.PI/2;
+CYL_X.forEach(function(x,i){
+  var web = box(0.16,0.95,0.55, M.darkMetal, x,0,0, crank);
+  web.rotation.x = (FIRE_ORDER.indexOf(i) * Math.PI/3);
+  var pin = cyl(0.13,0.13,0.3, M.silverD, x,0,0, crank, 16);
+  pin.rotation.z = Math.PI/2;
+  pin.position.y = Math.cos(web.rotation.x)*0.34;
+  pin.position.z = Math.sin(web.rotation.x)*0.34;
+});
+
+/* pulley depan + belt + pulley aksesori */
+var pulley = new THREE.Group();
+pulley.position.set(-3.55,1.12,0);
+engine.add(pulley);
+var pulleyDisc = cyl(0.72,0.72,0.3, M.black, 0,0,0, pulley, 36);
+pulleyDisc.rotation.z = Math.PI/2;
+var pulleyHub = cyl(0.22,0.22,0.42, M.darkMetal, 0,0,0, pulley, 20);
+pulleyHub.rotation.z = Math.PI/2;
+for(var s=0;s<5;s++){
+  var spoke = box(0.1,1.25,0.16, M.darkMetal, -0.18,0,0, pulley);
+  spoke.rotation.x = s*Math.PI/5;
+}
+var accPulley = cyl(0.4,0.4,0.24, M.darkMetal, -3.5,2.55,0.55, engine, 28);
+accPulley.rotation.z = Math.PI/2;
+var altPulley = cyl(0.3,0.3,0.22, M.darkMetal, -3.5,2.35,-0.75, engine, 24);
+altPulley.rotation.z = Math.PI/2;
+tube([[-3.72,1.8,0.15],[-3.72,2.5,0.55],[-3.72,2.75,0.1],[-3.72,2.6,-0.7],
+      [-3.72,1.75,-0.3],[-3.72,0.55,-0.15],[-3.72,0.45,0.35],[-3.72,1.8,0.15]],
+     0.055, M.rubber, engine);
+
+/* rumah flywheel + flywheel belakang */
+var flyHouse = cyl(1.5,1.5,0.55, M.darkMetal, 3.5,1.75,0, engine, 40);
+flyHouse.rotation.z = Math.PI/2;
+var flywheel = new THREE.Group();
+flywheel.position.set(3.82,1.75,0);
+engine.add(flywheel);
+var flyDisc = cyl(1.18,1.18,0.18, M.silverD, 0,0,0, flywheel, 40);
+flyDisc.rotation.z = Math.PI/2;
+var flyHub = cyl(0.34,0.34,0.3, M.darkMetal, 0.06,0,0, flywheel, 24);
+flyHub.rotation.z = Math.PI/2;
+for(var b=0;b<8;b++){
+  var bolt = cyl(0.07,0.07,0.26, M.copper,
+    0.08, Math.cos(b*Math.PI/4)*0.72, Math.sin(b*Math.PI/4)*0.72, flywheel, 10);
+  bolt.rotation.z = Math.PI/2;
+}
+
+/* pipa intake hitam besar melengkung (ciri khas bentuknya) */
+var intakePipe = tube(
+  [[1.9,4.35,-0.9],[1.2,4.6,-0.25],[0.1,4.62,0.55],[-1.3,4.45,1.05],
+   [-2.5,3.9,1.35],[-3.25,2.9,1.45],[-3.55,1.9,1.35]],
+  0.34, M.rubber, engine);
+tube([[1.9,4.35,-0.9],[2.45,4.1,-1.25],[2.6,3.6,-1.5]], 0.3, M.rubber, engine);
+/* manifold intake perak di sisi kepala */
+box(5.6,0.42,0.5, M.silverD, 0,3.32,1.18, engine);
+CYL_X.forEach(function(x){
+  pipeBetween([x,3.32,1.18],[x,3.18,0.85], 0.13, M.silver, engine);
+});
+
+/* turbocharger di sisi knalpot (-Z) */
+var turbo = new THREE.Group();
+turbo.position.set(1.35,3.55,-1.75);
+engine.add(turbo);
+var compHouse = new THREE.Mesh(new THREE.TorusGeometry(0.52,0.3,16,32), M.silver);
+compHouse.castShadow = true; turbo.add(compHouse);
+var compInlet = cyl(0.4,0.46,0.4, M.silverD, 0,0,-0.35, turbo, 28);
+compInlet.rotation.x = Math.PI/2;
+var compWheel = new THREE.Group(); compWheel.position.z = -0.52; turbo.add(compWheel);
+for(var w=0;w<7;w++){
+  var blade = box(0.09,0.62,0.04, M.darkMetal, 0,0,0, compWheel);
+  blade.rotation.z = w*Math.PI*2/7;
+}
+cyl(0.13,0.13,0.16, M.darkMetal, 0,0,-0.52, turbo, 16).rotation.x = Math.PI/2;
+var turbHouse = new THREE.Mesh(new THREE.TorusGeometry(0.42,0.26,16,28),
+  mat(0x6b5a4a,0.6,0.6));
+turbHouse.position.z = 0.62; turbHouse.castShadow = true; turbo.add(turbHouse);
+cyl(0.24,0.24,0.5, M.darkMetal, 0,0,0.3, turbo, 20).rotation.x = Math.PI/2;
+/* manifold knalpot + pipa buang */
+CYL_X.forEach(function(x){
+  pipeBetween([x,3.05,-1.05],[x*0.55+0.6,3.3,-1.55], 0.14,
+    mat(0x5a4c40,0.65,0.5), engine);
+});
+tube([[1.35,3.9,-1.15],[1.5,4.6,-1.5],[1.9,5.15,-1.7]], 0.2,
+  mat(0x8a7a68,0.55,0.6), engine);
+
+/* filter oli hitam + filter bahan bakar putih di sisi blok */
+var oilFilter = cyl(0.34,0.34,1.05, M.black, 1.9,1.15,1.42, engine, 26);
+cyl(0.36,0.36,0.14, M.darkMetal, 1.9,1.74,1.42, engine, 26);
+var fuelFilter = cyl(0.3,0.3,0.95, M.white, -0.4,1.25,1.48, engine, 26);
+cyl(0.32,0.32,0.14, M.silverD, -0.4,1.8,1.48, engine, 26);
+cyl(0.12,0.16,0.3, M.amber, -0.4,0.66,1.48, engine, 18);  // mangkuk pemisah air
+
+/* selang dan harness secukupnya */
+tube([[-3.1,3.6,0.9],[-1.8,3.95,1.25],[0.4,3.9,1.3],[2.6,3.7,1.0]],
+  0.07, M.rubber, engine);
+tube([[2.9,3.3,0.8],[2.2,2.6,1.35],[1.95,1.85,1.42]], 0.09, M.rubber, engine);
+tube([[-3.3,2.2,-0.6],[-2.2,2.9,-1.2],[-0.6,3.2,-1.35]], 0.08, M.rubber, engine);
+
+/* ============================================================
+   SISTEM COMMON RAIL
+   tangki -> filter/pemisah air -> pompa tekanan tinggi ->
+   rail bersama -> 6 injektor solenoid -> ruang bakar
+   ============================================================ */
+/* tangki bahan bakar terpisah di platform */
+var tank = new THREE.Group();
+tank.position.set(-6.6,0,3.4);
+scene.add(tank);
+box(2.2,1.5,1.4, mat(0x2a3942,0.4,0.6,{transparent:true,opacity:0.75}), 0,0.95,0, tank);
+box(2.05,0.95,1.26, M.amber, 0,0.68,0, tank);              // solar di dalam tangki
+cyl(0.18,0.18,0.18, M.black, 0.7,1.8,0, tank, 18);         // tutup tangki
+box(2.3,0.14,1.5, M.darkMetal, 0,0.12,0, tank);
+
+/* pompa tekanan tinggi di depan sisi bahan bakar */
+var pump = new THREE.Group();
+pump.position.set(-3.05,2.0,1.55);
+engine.add(pump);
+var pumpBody = cyl(0.52,0.58,0.85, M.silver, 0,0,0, pump, 28);
+pumpBody.rotation.z = Math.PI/2;
+var pumpFlange = cyl(0.62,0.62,0.16, M.silverD, -0.48,0,0, pump, 28);
+pumpFlange.rotation.z = Math.PI/2;
+box(0.42,0.34,0.34, M.black, 0.1,-0.5,0.35, pump);         // katup pengatur aliran
+box(0.42,0.34,0.34, M.black, 0.1,-0.5,-0.35, pump);
+cyl(0.11,0.11,0.3, M.copper, 0.15,0.58,0, pump, 14);       // fitting keluar
+
+/* rail bersama perak memanjang di sisi kepala */
+var railY = 3.02, railZ = 1.62;
+var rail = cyl(0.17,0.17,5.9, M.railGlow, 0,railY,railZ, engine, 24);
+rail.rotation.z = Math.PI/2;
+cyl(0.2,0.2,0.3, M.darkMetal, 3.05,railY,railZ, engine, 18).rotation.z = Math.PI/2;
+var railSensor = box(0.3,0.3,0.3, M.black, 2.78,railY+0.3,railZ, engine);
+cyl(0.13,0.13,0.34, M.copper, -3.05,railY,railZ, engine, 14).rotation.z = Math.PI/2;
+
+/* injektor solenoid + pipa baja rail->injektor + kerucut semprotan */
+var injectors = [], sprays = [], injectorTips = [];
+CYL_X.forEach(function(x){
+  var inj = new THREE.Group();
+  inj.position.set(x,3.62,0.78);
+  inj.rotation.x = 0.32;
+  engine.add(inj);
+  cyl(0.13,0.13,0.42, M.silverD, 0,0.32,0, inj, 16);       // solenoid
+  cyl(0.15,0.15,0.5, M.black, 0,-0.08,0, inj, 16);         // badan
+  cyl(0.05,0.1,0.42, M.silver, 0,-0.52,0, inj, 14);        // nozzle
+  box(0.2,0.16,0.26, M.black, 0.2,0.3,0, inj);             // konektor listrik
+  injectors.push(inj);
+  injectorTips.push(new THREE.Vector3(x,3.02,0.62));
+  pipeBetween([x,railY,railZ],[x,3.86,0.95], 0.045, M.pipeFuel, engine);
+  cyl(0.09,0.09,0.2, M.copper, x,railY+0.12,railZ, engine, 12);
+  var spray = new THREE.Mesh(new THREE.ConeGeometry(0.34,0.95,20,1,true), M.spray.clone());
+  spray.position.set(x,2.55,0.45);
+  spray.rotation.x = Math.PI + 0.32;
+  engine.add(spray);
+  sprays.push(spray);
+});
+
+/* unit kontrol elektronik + kabel ke injektor */
+var ecu = box(1.45,1.05,0.28, M.ecu, 4.9,1.95,3.1, scene);
+box(1.2,0.12,0.34, M.darkMetal, 4.9,2.52,3.1, scene);
+box(0.16,1.45,0.16, M.darkMetal, 4.9,0.72,3.1, scene);
+CYL_X.forEach(function(x){
+  tube([[4.55,2.45,2.95],[3.4,3.6,2.0],[x+0.2,3.95,1.0]], 0.022,
+    mat(0x2dd4bf,0.6,0.2,{emissive:0x06302a}), scene);
+});
+tube([[4.55,2.45,2.95],[2.9,3.5,2.2],[2.78,3.45,1.75]], 0.022,
+  mat(0xf59e0b,0.6,0.2,{emissive:0x3a2402}), scene);       // kabel sensor tekanan
+
+/* jalur bahan bakar (untuk partikel aliran) */
+var pathTankFilter = tube(
+  [[-6.2,1.15,3.15],[-4.9,0.8,3.3],[-2.6,0.75,2.6],[-0.9,0.95,1.95],[-0.4,1.15,1.62]],
+  0.06, M.rubber, scene).curve;
+var pathFilterPump = tube(
+  [[-0.4,1.85,1.48],[-1.5,2.15,1.95],[-2.55,2.2,1.8],[-3.0,2.1,1.6]],
+  0.055, M.rubber, scene).curve;
+var pathPumpRail = tube(
+  [[-2.9,2.62,1.55],[-3.25,3.0,1.62],[-3.08,railY,railZ]],
+  0.05, M.pipeFuel, scene).curve;
+var pathReturn = tube(
+  [[3.15,railY,railZ],[4.4,2.4,2.6],[4.2,1.1,3.6],[0.5,0.55,4.15],[-5.6,0.7,3.9],[-6.35,0.95,3.55]],
+  0.045, M.rubber, scene).curve;
+var railPaths = CYL_X.map(function(x){
+  return new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-3.0,railY,railZ),
+    new THREE.Vector3(x,railY,railZ),
+    new THREE.Vector3(x,3.86,0.95),
+    new THREE.Vector3(x,3.15,0.66)
+  ]);
+});
+
+/* partikel aliran bahan bakar */
+function makeParticles(count, color, size){
+  var geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count*3),3));
+  var pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    color:color, size:size, transparent:true, opacity:0.95,
+    blending:THREE.AdditiveBlending, depthWrite:false}));
+  scene.add(pts);
+  return pts;
+}
+var flowSets = [
+  {pts:makeParticles(26,0xf59e0b,0.11), curve:pathTankFilter, speed:0.14, off:0},
+  {pts:makeParticles(18,0xf59e0b,0.11), curve:pathFilterPump, speed:0.2,  off:0.3},
+  {pts:makeParticles(12,0xffd166,0.12), curve:pathPumpRail,   speed:0.35, off:0.1},
+  {pts:makeParticles(22,0x9db4c0,0.09), curve:pathReturn,     speed:0.1,  off:0.5}
+];
+var railFlow = railPaths.map(function(curve,i){
+  return {pts:makeParticles(9,0xffd166,0.1), curve:curve, speed:0.55, off:i*0.17};
+});
+function updateParticles(set, t){
+  var pos = set.pts.geometry.attributes.position;
+  var n = pos.count;
+  for(var i=0;i<n;i++){
+    var u = ((t*set.speed + set.off + i/n) % 1 + 1) % 1;
+    var p = set.curve.getPointAt(u);
+    pos.setXYZ(i, p.x, p.y, p.z);
+  }
+  pos.needsUpdate = true;
+}
+
+/* ---------- label komponen ---------- */
+var LABELS = [
+  ["Tangki bahan bakar",      -6.6,2.05,3.4],
+  ["Filter + pemisah air",    -0.4,2.15,1.55],
+  ["Pompa tekanan tinggi",    -3.35,3.3,1.7],
+  ["Rail bersama",             0.4,3.35,1.75],
+  ["Sensor tekanan rail",     2.78,3.75,1.7],
+  ["Injektor solenoid",       -1.5,4.35,0.95],
+  ["Penutup katup",            1.6,4.35,0.2],
+  ["Pipa intake",             -2.2,4.75,1.15],
+  ["Turbocharger",             1.35,4.6,-1.85],
+  ["Filter oli",               1.95,1.7,1.65],
+  ["Pulley poros engkol",     -3.75,1.55,0.55],
+  ["Rumah flywheel",           3.6,3.6,0.2],
+  ["Unit kontrol elektronik",  4.9,2.85,3.1],
+  ["Piston (di dalam blok)",  -1.5,1.15,1.3]
+];
+var labelEls = LABELS.map(function(L){
+  var el = document.createElement("div");
+  el.className = "label3d";
+  el.textContent = L[0];
+  document.body.appendChild(el);
+  return {el:el, pos:new THREE.Vector3(L[1],L[2],L[3])};
+});
+var labelsOn = true;
+var projV = new THREE.Vector3();
+function updateLabels(){
+  labelEls.forEach(function(L){
+    if(!labelsOn){ L.el.style.display = "none"; return; }
+    projV.copy(L.pos).project(camera);
+    if(projV.z > 1 || projV.x < -1.05 || projV.x > 1.05 || projV.y < -1.05 || projV.y > 1.05){
+      L.el.style.display = "none"; return;
+    }
+    L.el.style.display = "block";
+    L.el.style.left = ((projV.x*0.5+0.5)*innerWidth) + "px";
+    L.el.style.top  = ((-projV.y*0.5+0.5)*innerHeight) + "px";
+  });
+}
+
+/* ---------- kamera orbit manual ---------- */
+var camTarget = new THREE.Vector3(-0.4,2.2,0.4);
+var camGoalTarget = camTarget.clone();
+var sph = {theta:0.72, phi:1.08, radius:(innerWidth < 700 ? 28 : 17.5)};
+var sphGoal = {theta:sph.theta, phi:sph.phi, radius:sph.radius};
+var dragging = false, lastX = 0, lastY = 0, pinchDist = 0, autoSpin = false;
+var el = renderer.domElement;
+el.style.touchAction = "none";
+el.addEventListener("pointerdown", function(e){
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  el.setPointerCapture(e.pointerId);
+});
+el.addEventListener("pointermove", function(e){
+  if(!dragging) return;
+  sphGoal.theta -= (e.clientX-lastX)*0.005;
+  sphGoal.phi   -= (e.clientY-lastY)*0.005;
+  sphGoal.phi = Math.max(0.25, Math.min(1.45, sphGoal.phi));
+  lastX = e.clientX; lastY = e.clientY;
+});
+el.addEventListener("pointerup", function(){ dragging = false; });
+el.addEventListener("wheel", function(e){
+  e.preventDefault();
+  sphGoal.radius = Math.max(8, Math.min(30, sphGoal.radius + e.deltaY*0.02));
+},{passive:false});
+el.addEventListener("touchmove", function(e){
+  if(e.touches.length === 2){
+    var d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX,
+                       e.touches[0].clientY-e.touches[1].clientY);
+    if(pinchDist) sphGoal.radius = Math.max(8, Math.min(30,
+      sphGoal.radius - (d-pinchDist)*0.05));
+    pinchDist = d;
+  }
+},{passive:true});
+el.addEventListener("touchend", function(){ pinchDist = 0; });
+
+/* ---------- tur langkah Bahasa Indonesia ---------- */
+var STEPS = [
+  {title:"Gambaran umum",
+   text:"Ini mesin diesel 6 silinder segaris dengan sistem common rail. Bahan bakar disimpan bertekanan sangat tinggi di satu pipa bersama (rail), lalu dibagikan ke enam injektor solenoid. Tekan tombol Berikutnya untuk mengikuti aliran solarnya.",
+   cam:{theta:0.72, phi:1.08, radius:17.5, target:[-0.4,2.2,0.4]}, highlight:null},
+  {title:"1. Tangki bahan bakar",
+   text:"Solar berangkat dari tangki. Pompa umpan bertekanan rendah mendorongnya menuju mesin. Di tahap ini tekanannya masih kecil, tugasnya hanya mengantar bahan bakar.",
+   cam:{theta:0.95, phi:1.12, radius:14, target:[-4.6,1.4,2.2]}, highlight:"tank"},
+  {title:"2. Filter dan pemisah air",
+   text:"Sebelum masuk pompa, solar disaring dan dipisahkan dari air. Injektor common rail punya celah sangat halus, jadi kotoran dan air adalah musuh utamanya.",
+   cam:{theta:0.55, phi:1.15, radius:12.5, target:[-0.8,1.7,1.2]}, highlight:"filter"},
+  {title:"3. Pompa tekanan tinggi",
+   text:"Pompa ini jantung sistemnya. Ia menekan solar hingga ratusan sampai lebih dari seribu bar. Katup pengatur aliran menentukan berapa banyak solar yang ditekan, mengikuti kebutuhan mesin.",
+   cam:{theta:0.85, phi:1.1, radius:12, target:[-2.9,2.4,1.2]}, highlight:"pump"},
+  {title:"4. Rail bersama",
+   text:"Solar bertekanan tinggi disimpan di rail, pipa bersama untuk keenam silinder. Sensor tekanan melaporkan isinya ke unit kontrol, yang menjaga tekanan tetap sesuai target di segala putaran.",
+   cam:{theta:0.35, phi:1.02, radius:13.5, target:[0.2,3.0,1.0]}, highlight:"rail"},
+  {title:"5. Injektor solenoid",
+   text:"Saat waktunya tiba, unit kontrol memberi pulsa listrik ke solenoid injektor. Jarum injektor terangkat sepersekian detik dan solar menyembur sangat halus ke ruang bakar, bisa beberapa kali dalam satu siklus.",
+   cam:{theta:0.5, phi:0.95, radius:11.5, target:[-0.6,3.4,0.7]}, highlight:"injector"},
+  {title:"6. Semprotan dan piston",
+   text:"Semprotan terjadi bergantian mengikuti urutan 1-5-3-6-2-4, tepat saat piston mendekati titik mati atas. Solar bertemu udara panas hasil kompresi lalu terbakar dan mendorong piston turun.",
+   cam:{theta:0.62, phi:1.12, radius:14.5, target:[0,2.0,0.3]}, highlight:"piston"},
+  {title:"7. Turbo dan jalur balik",
+   text:"Turbocharger memadatkan udara masuk memakai energi gas buang, jadi pembakaran lebih bertenaga. Solar berlebih yang tidak terpakai kembali ke tangki lewat jalur balik, sekaligus membantu mendinginkan sistem.",
+   cam:{theta:-0.75, phi:1.05, radius:15.5, target:[0.6,2.8,-0.4]}, highlight:"turbo"}
+];
+var stepIdx = 0;
+var highlightMeshes = {
+  tank:[], filter:[fuelFilter], pump:[pumpBody], rail:[rail],
+  injector:[], piston:[], turbo:[compHouse]
+};
+tank.children.forEach(function(c){ highlightMeshes.tank.push(c); });
+injectors.forEach(function(inj){ inj.children.forEach(function(c){
+  highlightMeshes.injector.push(c); }); });
+pistons.forEach(function(p){ highlightMeshes.piston.push(p); });
+/* kloning material komponen sorotan agar denyutnya tidak menular ke komponen lain */
+Object.keys(highlightMeshes).forEach(function(k){
+  highlightMeshes[k].forEach(function(m){
+    if(m.material && m.material.clone) m.material = m.material.clone();
+  });
+});
+var savedEmissive = new Map();
+function setHighlight(name){
+  savedEmissive.forEach(function(v,m){ if(m.material && m.material.emissive)
+    m.material.emissive.setHex(v); });
+  savedEmissive.clear();
+  if(!name || !highlightMeshes[name]) return;
+  highlightMeshes[name].forEach(function(m){
+    if(m.material && m.material.emissive){
+      if(!savedEmissive.has(m)) savedEmissive.set(m, m.material.emissive.getHex());
+    }
+  });
+}
+var highlightName = null;
+function showStep(i){
+  stepIdx = Math.max(0, Math.min(STEPS.length-1, i));
+  var s = STEPS[stepIdx];
+  document.getElementById("stepKicker").textContent =
+    "Tur langkah " + (stepIdx+1) + " dari " + STEPS.length;
+  document.getElementById("stepTitle").textContent = s.title;
+  document.getElementById("stepText").textContent = s.text;
+  sphGoal.theta = s.cam.theta; sphGoal.phi = s.cam.phi;
+  sphGoal.radius = s.cam.radius * (innerWidth < 700 ? 1.6 : 1);
+  camGoalTarget.set(s.cam.target[0], s.cam.target[1], s.cam.target[2]);
+  highlightName = s.highlight;
+  setHighlight(highlightName);
+  document.getElementById("btnPrev").disabled = stepIdx === 0;
+  document.getElementById("btnNext").textContent =
+    stepIdx === STEPS.length-1 ? "Kembali ke awal" : "Berikutnya \u2192";
+}
+document.getElementById("btnPrev").addEventListener("click", function(){ showStep(stepIdx-1); });
+document.getElementById("btnNext").addEventListener("click", function(){
+  showStep(stepIdx === STEPS.length-1 ? 0 : stepIdx+1);
+});
+
+/* narasi opsional memakai suara perangkat (Web Speech, Bahasa Indonesia) */
+document.getElementById("btnSpeak").addEventListener("click", function(){
+  if(!("speechSynthesis" in window)){
+    alert("Perangkat ini tidak mendukung pembacaan suara.");
+    return;
+  }
+  if(speechSynthesis.speaking){ speechSynthesis.cancel(); return; }
+  var s = STEPS[stepIdx];
+  var u = new SpeechSynthesisUtterance(s.title + ". " + s.text);
+  u.lang = "id-ID";
+  u.rate = 0.98;
+  var voices = speechSynthesis.getVoices();
+  for(var i=0;i<voices.length;i++){
+    if(voices[i].lang && voices[i].lang.toLowerCase().indexOf("id") === 0){
+      u.voice = voices[i]; break;
+    }
+  }
+  speechSynthesis.speak(u);
+});
+
+/* ---------- kontrol ---------- */
+var playing = true, rpm = 900;
+var rpmInput = document.getElementById("rpm");
+rpmInput.addEventListener("input", function(){
+  rpm = parseInt(rpmInput.value, 10);
+  document.getElementById("rpmVal").textContent = rpm.toLocaleString("id-ID");
+});
+var btnPlay = document.getElementById("btnPlay");
+btnPlay.addEventListener("click", function(){
+  playing = !playing;
+  btnPlay.innerHTML = playing ? "&#10073;&#10073; Jeda" : "&#9654; Putar";
+  btnPlay.classList.toggle("on", playing);
+});
+var btnLabels = document.getElementById("btnLabels");
+btnLabels.addEventListener("click", function(){
+  labelsOn = !labelsOn;
+  btnLabels.classList.toggle("on", labelsOn);
+});
+var btnSpin = document.getElementById("btnSpin");
+btnSpin.addEventListener("click", function(){
+  autoSpin = !autoSpin;
+  btnSpin.classList.toggle("on", autoSpin);
+});
+
+/* ---------- animasi ---------- */
+var crankAngle = 0, flowTime = 0, lastT = performance.now();
+var cylEls = [0,1,2,3,4,5].map(function(i){ return document.getElementById("cyl"+i); });
+var barVal = document.getElementById("barVal");
+var gaugeFill = document.getElementById("gaugeFill");
+
+function railPressure(rpmNow){
+  /* ilustrasi: sekitar 300 bar saat stasioner, naik ke kisaran 1.600 bar */
+  var u = (rpmNow - 600) / 1800;
+  return Math.round(300 + u*u*900 + u*400);
+}
+
+function animate(now){
+  requestAnimationFrame(animate);
+  var dt = Math.max(0, Math.min(0.05, (now-lastT)/1000));
+  lastT = now;
+
+  if(playing){
+    /* putaran visual diperlambat agar gerakan terbaca */
+    crankAngle += dt * (rpm/60) * Math.PI * 0.55;
+    flowTime += dt * (0.55 + rpm/1400);
+  }
+  crank.rotation.x = crankAngle;
+  pulley.rotation.x = crankAngle;
+  flywheel.rotation.x = crankAngle;
+  accPulley.rotation.x = crankAngle*1.7;
+  altPulley.rotation.x = crankAngle*2.3;
+  compWheel.rotation.z -= dt * (playing ? rpm*0.02 : 0);
+
+  /* piston + semprotan mengikuti urutan 1-5-3-6-2-4 */
+  for(var i=0;i<6;i++){
+    var orderPos = FIRE_ORDER.indexOf(i);
+    var phase = crankAngle - orderPos*(Math.PI/3);
+    var lift = Math.cos(phase);
+    pistons[i].position.y = 2.02 + lift*0.34;
+    rods[i].position.y = 1.42 + lift*0.2;
+    rods[i].rotation.x = Math.sin(phase)*0.16;
+    /* semprot saat piston dekat titik mati atas pada gilirannya */
+    var cyc = ((phase % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
+    var firing = playing && (cyc < 0.42 || cyc > Math.PI*2-0.1);
+    var target = firing ? 0.5 : 0;
+    sprays[i].material.opacity += (target - sprays[i].material.opacity)*0.35;
+    var sc = 0.7 + sprays[i].material.opacity*0.9;
+    sprays[i].scale.set(sc, sc, sc);
+    cylEls[i].classList.toggle("fire", firing);
+  }
+
+  flowSets.forEach(function(s){ updateParticles(s, flowTime); });
+  railFlow.forEach(function(s){ updateParticles(s, flowTime); });
+
+  /* denyut sorotan komponen langkah tur */
+  if(highlightName && highlightMeshes[highlightName]){
+    var pulse = 0.22 + 0.18*Math.sin(now*0.006);
+    highlightMeshes[highlightName].forEach(function(m){
+      if(m.material && m.material.emissive)
+        m.material.emissive.setRGB(0.05, pulse, pulse*0.85);
+    });
+  }
+
+  /* gauge tekanan rail */
+  var bar = railPressure(rpm);
+  barVal.textContent = bar.toLocaleString("id-ID");
+  gaugeFill.style.width = Math.min(100, bar/16) + "%";
+
+  /* kamera */
+  if(autoSpin && !dragging) sphGoal.theta += dt*0.25;
+  sph.theta  += (sphGoal.theta  - sph.theta )*0.06;
+  sph.phi    += (sphGoal.phi    - sph.phi   )*0.06;
+  sph.radius += (sphGoal.radius - sph.radius)*0.06;
+  camTarget.lerp(camGoalTarget, 0.06);
+  camera.position.set(
+    camTarget.x + sph.radius*Math.sin(sph.phi)*Math.sin(sph.theta),
+    camTarget.y + sph.radius*Math.cos(sph.phi),
+    camTarget.z + sph.radius*Math.sin(sph.phi)*Math.cos(sph.theta)
+  );
+  camera.lookAt(camTarget);
+
+  renderer.render(scene, camera);
+  updateLabels();
+}
+
+addEventListener("resize", function(){
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+showStep(0);
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
