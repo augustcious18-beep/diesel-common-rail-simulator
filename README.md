@@ -58,6 +58,11 @@ diesel-common-rail-simulator/
 └── .gitignore
 ```
 
+## Project kecil lainnya
+
+Aku lagi rutin bikin project kecil dan share di sini, kalau mau follow
+sangat dipersilakan: [@augustcious](https://www.threads.com/@augustcious)
+
 ## Lisensi
 
 MIT — lihat [LICENSE](LICENSE).
